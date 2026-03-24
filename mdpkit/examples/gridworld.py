@@ -6,7 +6,13 @@ from dataclasses import dataclass
 from typing import Literal
 
 from mdpkit.algorithms import QLearningAgent
-from mdpkit.core import ActionSpace, EpsilonGreedyPolicy, Environment, IdentityStateEncoder, Transition
+from mdpkit.core import (
+    ActionSpace,
+    Environment,
+    EpsilonGreedyPolicy,
+    IdentityStateEncoder,
+    Transition,
+)
 from mdpkit.training import Trainer
 
 GridState = tuple[int, int]
@@ -125,3 +131,26 @@ def greedy_path(
             break
 
     return tuple(path)
+
+
+def main() -> None:
+    environment, agent, trainer = build_demo()
+    training_history = trainer.train(episodes=600)
+    evaluation_history = trainer.evaluate(episodes=3)
+    path = greedy_path(environment, agent)
+
+    average_reward = sum(item.total_reward for item in evaluation_history) / len(evaluation_history)
+    average_steps = sum(item.steps for item in evaluation_history) / len(evaluation_history)
+
+    print(
+        "Treino final:",
+        f"reward={training_history[-1].total_reward:.2f}",
+        f"steps={training_history[-1].steps}",
+        f"terminated={training_history[-1].terminated}",
+    )
+    print("Avaliação média:", f"reward={average_reward:.2f}", f"steps={average_steps:.2f}")
+    print("Trajeto guloso:", " -> ".join(str(state) for state in path))
+
+
+if __name__ == "__main__":
+    main()

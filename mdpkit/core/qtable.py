@@ -50,7 +50,7 @@ class QTable(Generic[ActionT]):
     def from_dict(
         cls,
         data: Mapping[Hashable, Mapping[ActionT, float]],
-    ) -> "QTable[ActionT]":
+    ) -> QTable[ActionT]:
         table = cls()
         for state, actions in data.items():
             table._table[state] = {action: float(value) for action, value in actions.items()}

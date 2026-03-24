@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Hashable
+from collections.abc import Hashable, Iterable
 from typing import Generic, TypeVar
 
 from mdpkit.core.agent import Agent
