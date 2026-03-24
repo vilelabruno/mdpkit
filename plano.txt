@@ -1,0 +1,428 @@
+═══════════════════════════════════════════════════════════════
+MDPKIT - PLANO DE ARQUITETURA
+═══════════════════════════════════════════════════════════════
+
+1. VISÃO GERAL
+
+Framework Python para Reinforcement Learning Tabular (Q-Learning).
+Foco: resolver problemas reais de negócio com MDP.
+
+Princípio central:
+  • Core genérico e reutilizável
+  • Adapters específicos por domínio
+  • Separação clara: algoritmo vs problema
+
+───────────────────────────────────────────────────────────────
+
+2. ARQUITETURA EM CAMADAS
+
+2.1 CAMADA 1: Core Genérico (agnóstico de domínio)
+
+Componentes fundamentais:
+
+Environment
+  • Dinâmica do sistema (transitions)
+  • Única fonte de verdade de reward
+
+StateEncoder
+  • Transforma estado bruto → chave discreta
+  • Obrigatório para generalização
+  • Permite trabalhar com estados contínuos/complexos
+
+ActionSpace
+  • Lista ou gerador de ações válidas por estado
+  • Pode ser fixo ou dinâmico
+
+Agent
+  • Usa policy para escolher ações
+  • Atualiza Q-table
+  • Contém lógica de aprendizado (Q-learning)
+
+Policy
+  • Estratégia de exploração
+  • Ex: epsilon-greedy, UCB, softmax
+
+QTable
+  • Armazenamento eficiente de Q(s,a)
+  • Defaultdict ou estrutura otimizada
+
+Trainer
+  • Loop de treinamento
+  • Orquestra episódios
+  • Coleta métricas
+
+───────────────────────────────────────────────────────────────
+
+2.2 CAMADA 2: Adapters de Domínio
+
+Aqui você transforma problemas reais em MDP.
+
+Regra de ouro: NÃO mistura isso no core.
+
+Interface padrão do Adapter:
+  • build_environment() → Environment
+  • build_state_encoder() → StateEncoder
+  • build_action_space() → ActionSpace
+  • (opcional) build_reward_shaper()
+
+Cada domínio implementa seu adapter.
+
+───────────────────────────────────────────────────────────────
+
+2.3 CAMADA 3: Ferramentas de Produção
+
+O que separa toy project de produto real:
+
+Logging
+  • Reward acumulado por episódio
+  • Comportamento da policy (exploration rate)
+  • Convergência da Q-table
+  • Histórico de ações
+
+Persistência
+  • Salvar/carregar Q-table
+  • Versionamento de modelos
+  • Checkpoint durante treinamento
+
+Avaliação Offline
+  • Replay de histórico real
+  • Simulação de políticas
+  • A/B testing offline
+
+Configuração
+  • YAML ou dict estruturado
+  • Hiperparâmetros (α, γ, ε)
+  • Fácil experimentação
+
+───────────────────────────────────────────────────────────────
+
+3. TEMPLATES POR TIPO DE PROBLEMA
+
+3.1 Recomendação Sequencial (NBO, CRM)
+
+⭐ MAIS IMPORTANTE PARA O SEU CONTEXTO
+
+Modelagem MDP:
+
+State:
+  • Features do cliente (cluster, recência, valor, etc.)
+  • Histórico recente de interações
+  • Contexto temporal (dia da semana, hora)
+
+Action:
+  • Produto/oferta recomendada
+  • Ou: "não contactar"
+
+Reward:
+  • Compra → +1 (ou margem do produto)
+  • Não compra → 0 ou pequeno negativo
+  • Pode incluir custo de contato
+
+Transition:
+  • Depende da resposta do cliente
+  • Atualiza features (recência, histórico)
+
+Adapter: RecommenderAdapter
+
+Desafios:
+  • Esparsidade de dados
+  • Cold start (clientes novos)
+  • Delayed reward
+
+───────────────────────────────────────────────────────────────
+
+3.2 Pricing Dinâmico
+
+Modelagem MDP:
+
+State:
+  • Contexto de demanda
+  • Tempo (hora, dia, sazonalidade)
+  • Perfil do cliente
+  • Inventário
+
+Action:
+  • Preço ou faixa de desconto
+  • Discretizado (ex: 5%, 10%, 15%, 20% off)
+
+Reward:
+  • Receita ou lucro da venda
+  • 0 se não vendeu
+
+Adapter: PricingAdapter
+
+Problema real:
+  • Trade-off exploração vs margem
+  • Não queimar clientes com preços altos demais
+
+───────────────────────────────────────────────────────────────
+
+3.3 CRM Inteligente
+
+Extensão de recomendação com ações mais amplas:
+
+State:
+  • Estágio do cliente no funil
+  • Engajamento histórico
+  • Propensão (score)
+
+Action:
+  • Tipo de contato (email, SMS, push)
+  • Canal de comunicação
+  • Timing (agora, amanhã, não contactar)
+  • Oferta/mensagem
+
+Reward:
+  • Engajamento (abriu, clicou)
+  • Conversão
+  • Pode ter penalidade por spam
+
+Adapter: CRMAdapter
+
+───────────────────────────────────────────────────────────────
+
+3.4 Jogos (ex: Dama)
+
+Modelagem MDP:
+
+State:
+  • Representação do tabuleiro
+  • Turno atual
+
+Action:
+  • Movimentos válidos
+  • Gerados dinamicamente
+
+Reward:
+  • +1 vitória
+  • -1 derrota
+  • 0 empate/intermediário
+
+Adapter: GameAdapter
+
+⚠️  OBSERVAÇÃO IMPORTANTE:
+Espaço de estados explode rapidamente em jogos.
+Soluções:
+  • Hashing eficiente de estado
+  • Simplificação/abstração de estado
+  • Considerar função aproximadora (fora do escopo tabular)
+
+───────────────────────────────────────────────────────────────
+
+3.5 "Mega-Sena" (Loteria)
+
+⚠️  PARTE INCÔMODA DO PLANO
+
+Isso NÃO é um MDP útil porque:
+  • Não há transição dependente de ação
+  • Reward é independente da política
+  • Não há causalidade: ação → estado futuro
+
+Conclusão:
+Q-learning não aprende nada relevante aqui.
+
+Se incluir no package, seja HONESTO:
+→ Exemplo de "problema não aprendível com RL"
+→ Caso de uso pedagógico (mostra os limites)
+
+───────────────────────────────────────────────────────────────
+
+3.6 Sistemas Físicos (fluidos, etc.)
+
+Só funciona se:
+  • Discretizar espaço de estados e ações
+  • Aceitar perda significativa de precisão
+  • Estado for baixa dimensão
+
+Senão, não é problema tabular.
+
+Recomendação:
+Deixar isso de fora do escopo inicial.
+Se necessário, usar DQN/Deep RL (fora do mdpkit).
+
+───────────────────────────────────────────────────────────────
+
+4. ESTRUTURA DE CÓDIGO
+
+mdpkit/
+├── core/
+│   ├── environment.py
+│   ├── agent.py
+│   ├── qtable.py
+│   ├── policy.py
+│   ├── state_encoder.py
+│   └── action_space.py
+│
+├── algorithms/
+│   ├── qlearning.py
+│   ├── sarsa.py (futuro)
+│   └── expected_sarsa.py (futuro)
+│
+├── adapters/
+│   ├── base.py (interface)
+│   ├── recommender/
+│   │   ├── adapter.py
+│   │   └── examples/
+│   ├── pricing/
+│   │   ├── adapter.py
+│   │   └── examples/
+│   ├── crm/
+│   │   ├── adapter.py
+│   │   └── examples/
+│   └── games/
+│       ├── adapter.py
+│       └── examples/
+│
+├── training/
+│   ├── trainer.py
+│   ├── callbacks.py
+│   └── metrics.py
+│
+├── evaluation/
+│   ├── evaluator.py
+│   ├── replay.py
+│   └── visualization.py
+│
+├── storage/
+│   ├── persistence.py
+│   ├── versioning.py
+│   └── formats/ (json, pickle, parquet)
+│
+├── utils/
+│   ├── config.py
+│   └── logging.py
+│
+└── examples/
+    ├── nbo_ecommerce.py
+    ├── pricing_hotel.py
+    ├── crm_retention.py
+    └── checkers_game.py
+
+───────────────────────────────────────────────────────────────
+
+5. ROADMAP DE IMPLEMENTAÇÃO
+
+⚠️  ORDEM IMPORTA
+Se inverter, você se perde e o código vira bagunça.
+
+───────────────────────────────────────────────────────────────
+
+FASE 1: Fundação (Core Mínimo)
+✓ Objetivos:
+  • Código funcional end-to-end
+  • Sem features avançadas
+  • Validar arquitetura
+
+Componentes:
+  • Environment (interface abstrata)
+  • QTable (dict simples)
+  • QLearningAgent (update rule básico)
+  • Trainer (loop de episódios simples)
+
+Teste: resolver toy problem (GridWorld ou similar)
+
+───────────────────────────────────────────────────────────────
+
+FASE 2: Generalização
+✓ Objetivos:
+  • Tornar útil para problemas reais
+  • Adicionar flexibilidade
+
+Componentes:
+  • Policy (epsilon-greedy configurável)
+  • StateEncoder (hash, binning, custom)
+  • Persistência básica (pickle Q-table)
+  • Logging simples
+
+Teste: problema com estado contínuo discretizado
+
+───────────────────────────────────────────────────────────────
+
+FASE 3: Primeiro Caso Real
+✓ Objetivos:
+  • Validar com problema de negócio
+  • Refinar interfaces
+
+Componentes:
+  • RecommenderAdapter
+  • Exemplo completo NBO/E-commerce
+  • Documentação do adapter
+
+Teste: dataset real ou simulado de recomendação
+
+───────────────────────────────────────────────────────────────
+
+FASE 4: Expansão de Domínios
+✓ Objetivos:
+  • Cobrir outros use cases
+  • Validar reutilização do core
+
+Componentes:
+  • PricingAdapter
+  • CRMAdapter
+  • Exemplos para cada
+
+───────────────────────────────────────────────────────────────
+
+FASE 5: Produtização
+✓ Objetivos:
+  • Tornar confiável para produção
+  • Ferramentas de diagnóstico
+
+Componentes:
+  • Avaliação offline robusta
+  • Métricas de negócio
+  • Replay de histórico
+  • Visualizações
+  • Testes unitários + integração
+
+───────────────────────────────────────────────────────────────
+
+FASE 6: Extensões (Opcional)
+✓ Objetivos:
+  • Ampliar algoritmos
+  • Não é prioridade inicial
+
+Componentes:
+  • SARSA
+  • Expected SARSA
+  • Double Q-Learning
+  • UCB policy
+
+───────────────────────────────────────────────────────────────
+
+6. DECISÕES DE DESIGN IMPORTANTES
+
+6.1 Por que separar Adapter do Core?
+  • Core permanece testável e simples
+  • Facilita adicionar novos domínios
+  • Usuários podem criar adapters customizados
+  • Evita coupling entre domínios
+
+6.2 Por que StateEncoder separado?
+  • Problemas reais têm estados contínuos/complexos
+  • Permite diferentes estratégias (hash, binning, PCA)
+  • Facilita debugging (ver como estados são codificados)
+
+6.3 Por que não deep RL?
+  • Escopo: tabular é mais simples, interpretável
+  • Para muitos problemas de negócio, é suficiente
+  • Se precisar deep RL, usar biblioteca especializada
+
+6.4 Sobre o exemplo Mega-Sena
+  • Incluir APENAS como contra-exemplo pedagógico
+  • Deixar explícito que não funciona
+  • Ensina quando NÃO usar RL
+
+───────────────────────────────────────────────────────────────
+
+7. PRÓXIMOS PASSOS IMEDIATOS
+
+1. Implementar Fase 1 (core mínimo)
+2. Criar primeiro teste com GridWorld
+3. Validar que funciona end-to-end
+4. Então avançar para Fase 2
+
+NÃO pular direto para adapters antes do core estar sólido.
+
+═══════════════════════════════════════════════════════════════
